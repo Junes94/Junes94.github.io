@@ -1,0 +1,49 @@
+name: Update homepage from Notion
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: sync
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+      NOTION_PAGE_ID: 444acc24de6881a9a8ebdcc2b0ff9986
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build from Notion
+        run: |
+          if [ -z "$NOTION_TOKEN" ]; then
+            echo "::warning::NOTION_TOKEN is not set yet, so the homepage was not updated."
+            exit 0
+          fi
+          node sync.mjs
+      - name: Publish changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          if ! git diff --cached --quiet; then
+            git commit -m "Update homepage from Notion"
+            git push
+            # Pushes made with the workflow token do not start a Pages build, so request one.
+            gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
+          elif [ $(( $(date +%s) - $(git log -1 --format=%ct) )) -gt 2592000 ]; then
+            # GitHub turns off schedules after 60 days without a commit.
+            git commit --allow-empty -m "Keep the schedule active"
+            git push
+          fi
