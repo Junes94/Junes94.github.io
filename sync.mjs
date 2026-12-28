@@ -2,6 +2,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { render } from "./render.mjs";
 
+// Shows the reason on the run page, where it can be read without opening the log.
+process.on("uncaughtException", (e) => {
+  console.log(`::error title=Homepage not updated::${String(e.message).replace(/\r?\n/g, " ")}`);
+  process.exit(1);
+});
+
 const token = process.env.NOTION_TOKEN?.trim();
 const pageId = process.env.NOTION_PAGE_ID;
 if (!token || !pageId) throw new Error("NOTION_TOKEN (repository secret) or NOTION_PAGE_ID is not set.");
